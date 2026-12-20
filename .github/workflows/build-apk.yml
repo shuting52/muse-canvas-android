@@ -8,6 +8,13 @@ on:
 permissions:
   contents: write
 
+# Release identity: bump these together with versionCode/versionName in
+# app/build.gradle.kts and release-notes.txt on every release.
+env:
+  RELEASE_TAG: v0.4.0
+  VERSION_CODE: "4"
+  VERSION_NAME: "0.4.0"
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -20,20 +27,78 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: "8.7"
-      - name: Build debug APK
-        run: gradle assembleDebug --stacktrace
+      - name: Restore signing keystore from secrets
+        env:
+          KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "SIGNING_KEYSTORE_BASE64 secret missing; refusing to build"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/release.p12"
+      - name: Build release APK (unified signing v1+v2+v3)
+        env:
+          SIGNING_STORE_FILE: ${{ runner.temp }}/release.p12
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: gradle assembleRelease --stacktrace
       - name: Rename APK
-        run: cp app/build/outputs/apk/debug/app-debug.apk muse-canvas.apk
+        run: cp app/build/outputs/apk/release/app-release.apk muse-canvas.apk
+      # AGP skips v1 (JAR) signing when minSdk >= 24 even if enabled, so
+      # re-sign with apksigner forcing v1+v2+v3 on, same certificate.
+      - name: Force v1+v2+v3 signing
+        env:
+          SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
+          SIGNING_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: |
+          # build-tools 37 apksigner no longer emits v1 (JAR) signatures; use 34.
+          if [ ! -x "$ANDROID_HOME/build-tools/34.0.0/apksigner" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" >/dev/null
+          fi
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          "$APKSIGNER" sign \
+            --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 \
+            --ks-pass env:SIGNING_STORE_PASSWORD \
+            --ks-key-alias "$SIGNING_KEY_ALIAS" \
+            --key-pass env:SIGNING_KEY_PASSWORD \
+            --min-sdk-version 23 \
+            --v1-signing-enabled true \
+            --v2-signing-enabled true \
+            --v3-signing-enabled true \
+            --out muse-canvas-signed.apk muse-canvas.apk
+          mv muse-canvas-signed.apk muse-canvas.apk
+      - name: Verify signature schemes v1/v2/v3
+        run: |
+          # build-tools 37 apksigner no longer emits v1 (JAR) signatures; use 34.
+          if [ ! -x "$ANDROID_HOME/build-tools/34.0.0/apksigner" ]; then
+            yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;34.0.0" >/dev/null
+          fi
+          APKSIGNER="$ANDROID_HOME/build-tools/34.0.0/apksigner"
+          echo "apksigner: $APKSIGNER"
+          unzip -l muse-canvas.apk | grep -E "META-INF/" || true
+          "$APKSIGNER" verify --verbose --print-certs --min-sdk-version 23 muse-canvas.apk | tee apksigner.txt
+          grep -q "Verified using v1 scheme.*: true" apksigner.txt
+          grep -q "Verified using v2 scheme.*: true" apksigner.txt
+          grep -q "Verified using v3 scheme.*: true" apksigner.txt
+      - name: Generate version.json for in-app updater
+        run: >-
+          python3 scripts/make_version_json.py muse-canvas.apk
+          "$VERSION_CODE" "$VERSION_NAME" "$RELEASE_TAG"
+          release-notes.txt version.json
       - uses: actions/upload-artifact@v4
         with:
           name: muse-canvas-apk
-          path: muse-canvas.apk
+          path: |
+            muse-canvas.apk
+            version.json
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.3.0
-          name: Muse画布大王 安卓 v0.3.0
-          body: |
-            与原画布空间一模一样：打开 App 登录自己的 Muse 账号（只登录一次，保持登录），自动进入空间「Muse画布大王」，原功能、原节点、真生成。不再是本地画布壳子。
-            安装：点开 APK，未知来源提示时允许本次安装。
-          files: muse-canvas.apk
+          tag_name: ${{ env.RELEASE_TAG }}
+          name: Muse画布大王 安卓 ${{ env.RELEASE_TAG }}
+          body_path: release-notes.txt
+          files: |
+            muse-canvas.apk
+            version.json
