@@ -887,7 +887,7 @@ class MainActivity : Activity() {
                 else -> ""
             }
             val head = hbox()
-            head.addView(tv("$typeLabel节点$statusLabel", 13f, cAccent, bold = true),
+            head.addView(tv("${typeLabel}节点$statusLabel", 13f, cAccent, bold = true),
                 lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f))
             head.addView(btn("关闭", Color.TRANSPARENT, cDim) {
                 selectedNode = null; connectFrom = null
