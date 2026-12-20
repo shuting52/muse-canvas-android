@@ -11,9 +11,9 @@ permissions:
 # Release identity: bump these together with versionCode/versionName in
 # app/build.gradle.kts and release-notes.txt on every release.
 env:
-  RELEASE_TAG: v0.5.0
-  VERSION_CODE: "5"
-  VERSION_NAME: "0.5.0"
+  RELEASE_TAG: v0.5.1
+  VERSION_CODE: "6"
+  VERSION_NAME: "0.5.1"
 
 jobs:
   build:
@@ -97,7 +97,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ env.RELEASE_TAG }}
-          name: Muse画布大王 安卓 ${{ env.RELEASE_TAG }}
+          name: Muse无限画布 安卓 ${{ env.RELEASE_TAG }}
           body_path: release-notes.txt
           files: |
             muse-canvas.apk

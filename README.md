@@ -1,6 +1,6 @@
-# Muse画布大王 · 安卓原生版 v0.5.0
+# Muse无限画布 · 安卓原生版 v0.5.1
 
-**下载 APK**：https://github.com/shuting52/muse-canvas-android/releases/download/v0.5.0/muse-canvas.apk
+**下载 APK**：https://github.com/shuting52/muse-canvas-android/releases/download/v0.5.1/muse-canvas.apk
 
 **原生 App，打开直接进画布**：不再登录 Muse 账号、不再跳转空间。
 创作台首页、Skill 中心（218 个内置技能）、无限画布节点、Agent
